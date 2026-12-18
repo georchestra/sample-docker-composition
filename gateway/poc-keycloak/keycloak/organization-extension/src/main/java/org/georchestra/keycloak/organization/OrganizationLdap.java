@@ -1,7 +1,9 @@
 package org.georchestra.keycloak.organization;
 
+import java.util.Arrays;
 import java.util.Hashtable;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -27,7 +29,8 @@ import org.keycloak.models.RealmModel;
  * entries under that base DN:
  * <ul>
  * <li>{@code cn=<CODE>} ({@code groupOfMembers}): the members (written by Keycloak's group
- * mapper), {@code o} = the organization name
+ * mapper), {@code o} = the organization name, {@code description} = the area of competence (city
+ * codes separated by commas, as the console writes it)
  * <li>{@code o=<CODE>} ({@code georchestraOrg}): the organization details
  * </ul>
  */
@@ -71,18 +74,26 @@ class OrganizationLdap {
     }
 
     /** Creates or updates the two entries of an organization */
-    void save(String code, String name, Map<String, String> details) throws NamingException {
+    void save(String code, String name, Map<String, String> details, List<String> area) throws NamingException {
         LdapContext ctx = new InitialLdapContext(env, null);
         try {
             String groupDn = dn("cn", code);
             if (exists(ctx, groupDn)) {
+                BasicAttribute description = new BasicAttribute("description");
+                if (!area.isEmpty()) {
+                    description.add(String.join(",", area));
+                }
                 ctx.modifyAttributes(groupDn, new ModificationItem[] {
-                        new ModificationItem(DirContext.REPLACE_ATTRIBUTE, new BasicAttribute("o", name)) });
+                        new ModificationItem(DirContext.REPLACE_ATTRIBUTE, new BasicAttribute("o", name)),
+                        new ModificationItem(DirContext.REPLACE_ATTRIBUTE, description) });
             } else {
                 BasicAttributes attrs = new BasicAttributes(true);
                 attrs.put(objectClasses("top", "groupOfMembers"));
                 attrs.put("cn", code);
                 attrs.put("o", name);
+                if (!area.isEmpty()) {
+                    attrs.put("description", String.join(",", area));
+                }
                 ctx.createSubcontext(groupDn, attrs).close();
                 log.infof("Created LDAP organization group %s", groupDn);
             }
@@ -172,6 +183,22 @@ class OrganizationLdap {
             ctx.close();
         }
         return details;
+    }
+
+    /** The area of competence of an organization: its city codes */
+    List<String> area(String code) throws NamingException {
+        LdapContext ctx = new InitialLdapContext(env, null);
+        try {
+            Attribute description = ctx.getAttributes(dn("cn", code), new String[] { "description" })
+                    .get("description");
+            return description == null || description.get() == null ? List.of()
+                    : Arrays.stream(description.get().toString().split(",")).map(String::trim)
+                            .filter(s -> !s.isEmpty()).toList();
+        } catch (NameNotFoundException e) {
+            return List.of();
+        } finally {
+            ctx.close();
+        }
     }
 
     private String dn(String attribute, String code) {

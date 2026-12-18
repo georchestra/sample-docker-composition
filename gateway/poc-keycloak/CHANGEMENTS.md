@@ -40,12 +40,22 @@ partir de Keycloak 26.8.1.
   de passe LDAP importées telles quelles (`{SHA}`, `{SSHA}`, `{SHA256}`…), puis
   Keycloak rehache le mot de passe avec son algorithme à la première connexion.
   Sert à la migration sans LDAP ([poc-keycloak2](../poc-keycloak2/README.fr.md)).
+- *Validator* `georchestra-organization-locked` : l'organisme choisi à
+  l'inscription ne peut ensuite être changé que par un administrateur.
+- Zone de compétence : attribut de groupe `area` (codes INSEE), écrit dans
+  `description` de `cn=<CODE>` comme la console ; *realm resource* `georchestra`
+  qui sert sa géométrie (`/realms/georchestra/georchestra/area-of-competence`)
+  et le référentiel pour la carte (`/realms/georchestra/georchestra/areas`),
+  options `areas-url`, `areas-key`, `areas-name`, `areas-group`. JTS est
+  embarqué dans le jar.
 
 **Console d'administration** : `keycloak/admin-ui/groups-modal-organization.patch`
 ajoute la case « Est un organisme » à la fenêtre de création / modification de
 groupe (`GroupsModal.tsx`). Le Dockerfile reconstruit la console depuis les
-sources de Keycloak et remplace son jar. Le patch est à revérifier à chaque
-montée de version.
+sources de Keycloak et remplace son jar. `groups-area-of-competence.patch` ajoute
+l'onglet « Zone de compétence » (carte SVG des communes, sans dépendance
+ajoutée) aux groupes-organismes. Les patchs sont à revérifier à chaque montée de
+version.
 
 **Realm `keycloak/georchestra-realm.json`** :
 
@@ -84,7 +94,9 @@ Aucun code : image `georchestra/gateway:latest`, configuration dans
 - LDAP conservé pour le HTTP Basic (comptes techniques, ex. datafeeder →
   GeoServer) ;
 - `gateway.yaml` / `routes.yaml` : routes `/` (page whoami), `/geoserver`,
-  `/geonetwork`, `/dataset`, `/datafeeder-backend`.
+  `/geonetwork`, `/dataset`, `/datafeeder-backend`, et
+  `/console/account/areaofcompetence` vers Keycloak avec `TokenRelay` (jeton
+  de l'utilisateur relayé).
 
 ## GeoServer
 

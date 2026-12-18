@@ -30,7 +30,11 @@ services:
     # quay.io/keycloak/keycloak:26.8.1 + the geOrchestra organization extension
     build: ./keycloak
     image: poc-keycloak/keycloak:26.8.1
-    command: ["start-dev", "--import-realm"]
+    command:
+      - start-dev
+      - --import-realm
+      # areas of competence: the console's AreasUrl / AreasKey
+      - --spi-realm-restapi-extension--georchestra--areas-url=https://raw.githubusercontent.com/georchestra/datadir/master/console/cities.geojson
     depends_on:
       ldap:
         condition: service_healthy

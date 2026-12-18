@@ -1,6 +1,7 @@
 package org.georchestra.keycloak.organization;
 
 import java.text.Normalizer;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -43,6 +44,9 @@ class OrganizationSync {
     private static final Logger log = Logger.getLogger(OrganizationSync.class);
 
     private static final int CODE_MAX_LENGTH = 64;
+
+    /** Area of competence of an organization: city codes, several per value separated by commas */
+    static final String AREA_ATTRIBUTE = "area";
 
     /** Label of the organization dropdown, a message of the georchestra themes */
     static final String DISPLAY_NAME = "${organization}";
@@ -155,7 +159,8 @@ class OrganizationSync {
         String flag = group.getFirstAttribute(flagAttribute);
         String existingCode = group.getFirstAttribute(codeAttribute);
         boolean hasCode = existingCode != null && !existingCode.isBlank();
-        if ((flag == null || flag.isBlank()) && hasCode) {
+        boolean importedFromLdap = (flag == null || flag.isBlank()) && hasCode;
+        if (importedFromLdap) {
             group.setSingleAttribute(flagAttribute, "true");
             log.infof("Group '%s' (code %s, from LDAP) flagged as an organization", group.getName(), existingCode);
         } else if (!flagged(group)) {
@@ -194,7 +199,14 @@ class OrganizationSync {
                     group.setSingleAttribute(key, fromLdap.get(key));
                 }
             }
-            ldap.get().save(code, group.getName(), details);
+            List<String> area = area(group);
+            if (importedFromLdap && area.isEmpty()) {
+                area = ldap.get().area(code);
+                if (!area.isEmpty()) {
+                    group.setAttribute(AREA_ATTRIBUTE, area);
+                }
+            }
+            ldap.get().save(code, group.getName(), details, area);
         } catch (Exception e) {
             log.errorf(e, "Unable to write organization %s to LDAP", code);
         }
@@ -203,6 +215,12 @@ class OrganizationSync {
             ldapMember(group, user, true);
             groupsToAttribute(user);
         });
+    }
+
+    /** The city codes of an organization */
+    static List<String> area(GroupModel organization) {
+        return organization.getAttributeStream(AREA_ATTRIBUTE).flatMap(v -> Arrays.stream(v.split(",")))
+                .map(String::trim).filter(s -> !s.isEmpty()).distinct().toList();
     }
 
     /** Member ids of a group (e.g. before it is deleted) */
@@ -261,6 +279,10 @@ class OrganizationSync {
                 .collect(Collectors.toList()).stream()
                 .map(id -> session.users().getUserById(realm, id))
                 .filter(Objects::nonNull).collect(Collectors.toList());
+    }
+
+    Optional<GroupModel> organizationOf(UserModel user) {
+        return organizationsOf(user).stream().findFirst();
     }
 
     private List<GroupModel> organizationsOf(UserModel user) {

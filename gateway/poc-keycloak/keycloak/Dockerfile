@@ -1,7 +1,8 @@
 # Keycloak 26.8.1 for geOrchestra:
 # - the organization extension (event listener "georchestra-organization")
 # - an admin console patched with an "Est un organisme" checkbox in the group
-#   create / edit dialog (admin-ui/*.patch, sets the isOrganization group attribute)
+#   create / edit dialog (sets the isOrganization group attribute) and a
+#   "Zone de compétence" map tab on organizations (admin-ui/*.patch)
 # - the geOrchestra login / account theme (themes/georchestra)
 ARG KEYCLOAK_VERSION=26.8.1
 

@@ -154,6 +154,29 @@ simples n'y vont jamais). `keycloak-ldap-sync` importe les organismes du LDAP
 (marqués automatiquement : un groupe non marqué qui a un code vient du LDAP) et
 leurs membres, déclare la liste déroulante et la remplit.
 
+### Zone de compétence
+
+Comme dans la console, la zone de compétence d'un organisme est une liste de
+codes (INSEE) : attribut de groupe `area`, une valeur par code (plusieurs codes
+par valeur séparés par des virgules sont aussi acceptés). Elle se gère dans
+l'onglet **Zone de compétence** du groupe-organisme (console d'administration
+patchée) : carte des communes, clic pour ajouter ou retirer, recherche par nom
+ou code, sélection d'un département entier. La carte vient de
+`/realms/georchestra/georchestra/areas` (le GeoJSON `areas-url` et les noms de
+ses propriétés `areas-key`, `areas-name`, `areas-group`, comme `AreasKey`,
+`AreasValue`, `AreasGroup` dans la console).
+
+L'extension écrit la zone dans `description` de `cn=<CODE>` (format de la
+console), et la reprend du LDAP quand l'organisme est importé.
+
+La géométrie est servie par l'extension sur
+`/realms/georchestra/georchestra/area-of-competence` : union des géométries du
+GeoJSON `areas-url` (`AreasUrl` de la console, ici `cities.geojson` du datadir
+geOrchestra) dont la propriété `areas-key` (`INSEE_COM` par défaut) est dans la
+zone de l'organisme de l'utilisateur du jeton Bearer, `null` sans zone ou sans
+jeton. La gateway l'expose sur l'ancienne URL `/console/account/areaofcompetence`
+(datahub, `filter_geometry_url`) avec le filtre `TokenRelay`.
+
 ### Thème geOrchestra (connexion, inscription, compte)
 
 Thème `georchestra` (`keycloak/themes/georchestra/`, copié dans l'image et monté

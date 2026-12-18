@@ -11,6 +11,14 @@ spring:
             uri: ${georchestra.gateway.services.whoami.target}
             predicates:
             - Path=/,/index.html
+          # area of competence of the user's organization, served by Keycloak instead of the console
+          - id: area-of-competence
+            uri: ${georchestra.gateway.services.keycloak.target}
+            predicates:
+            - Path=/console/account/areaofcompetence
+            filters:
+            - TokenRelay=
+            - SetPath=/realms/georchestra/georchestra/area-of-competence
           - id: geonetwork
             uri: ${georchestra.gateway.services.geonetwork.target}
             predicates:
@@ -35,6 +43,7 @@ spring:
 
 georchestra.gateway.services:
   whoami.target: http://whoami-app:80/
+  keycloak.target: http://keycloak:8080/
   geonetwork.target: http://geonetwork:8080/geonetwork/
   geoserver.target: http://geoserver:8080/geoserver/
   datafeeder-backend.target: http://datafeeder-backend:8000/

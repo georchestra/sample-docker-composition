@@ -37,6 +37,10 @@ public class OrganizationEventListenerProviderFactory implements EventListenerPr
         return new OrganizationEventListenerProvider(session, config);
     }
 
+    OrganizationSync.Config config() {
+        return config;
+    }
+
     @Override
     public void init(Config.Scope scope) {
         config.attribute = scope.get("attribute", config.attribute);
