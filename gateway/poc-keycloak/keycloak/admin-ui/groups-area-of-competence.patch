@@ -1,0 +1,389 @@
+diff --git a/js/apps/admin-ui/src/groups/GroupArea.css b/js/apps/admin-ui/src/groups/GroupArea.css
+new file mode 100644
+index 0000000..c06b05e
+--- /dev/null
++++ b/js/apps/admin-ui/src/groups/GroupArea.css
+@@ -0,0 +1,25 @@
++.georchestra-area-map {
++  height: 600px;
++  width: 100%;
++  cursor: grab;
++  border: 1px solid var(--pf-v5-global--BorderColor--100);
++  touch-action: none;
++}
++
++.georchestra-area-map path {
++  fill: var(--pf-v5-global--BackgroundColor--200);
++  stroke: var(--pf-v5-global--BorderColor--100);
++  stroke-width: 0.5px;
++  vector-effect: non-scaling-stroke;
++  cursor: pointer;
++}
++
++.georchestra-area-map path:hover {
++  fill: var(--pf-v5-global--primary-color--100);
++  fill-opacity: 0.3;
++}
++
++.georchestra-area-map path.selected {
++  fill: var(--pf-v5-global--primary-color--100);
++  fill-opacity: 0.7;
++}
+diff --git a/js/apps/admin-ui/src/groups/GroupArea.tsx b/js/apps/admin-ui/src/groups/GroupArea.tsx
+new file mode 100644
+index 0000000..f8813d5
+--- /dev/null
++++ b/js/apps/admin-ui/src/groups/GroupArea.tsx
+@@ -0,0 +1,309 @@
++import type GroupRepresentation from "@keycloak/keycloak-admin-client/lib/defs/groupRepresentation";
++import { useAlerts, useFetch } from "@keycloak/keycloak-ui-shared";
++import {
++  ActionGroup,
++  AlertVariant,
++  Button,
++  Flex,
++  FlexItem,
++  Label,
++  LabelGroup,
++  PageSection,
++  PageSectionVariants,
++  SearchInput,
++  Text,
++  TextContent,
++  Title,
++} from "@patternfly/react-core";
++import { PointerEvent, WheelEvent, useMemo, useRef, useState } from "react";
++import { useLocation } from "react-router-dom";
++import { useAdminClient } from "../admin-client";
++import { useGroupResource } from "../context/group-resource/GroupResourceContext";
++import { useRealm } from "../context/realm-context/RealmContext";
++import { getLastId } from "./groupIdUtils";
++
++import "./GroupArea.css";
++
++/** geOrchestra: group attribute holding the area of competence of an organization (city codes) */
++const AREA_ATTRIBUTE = "area";
++
++type Position = number[];
++type Geometry =
++  | { type: "Polygon"; coordinates: Position[][] }
++  | { type: "MultiPolygon"; coordinates: Position[][][] };
++type Areas = {
++  features: { properties: Record<string, unknown>; geometry: Geometry }[];
++  georchestra: { key: string; name: string; group: string };
++};
++type Area = { code: string; name: string; group: string; path: string };
++type Box = { x: number; y: number; w: number; h: number };
++
++const polygons = (geometry: Geometry) =>
++  geometry.type === "Polygon" ? [geometry.coordinates] : geometry.coordinates;
++
++/** SVG paths of the areas, longitudes scaled by the cosine of the mean latitude */
++const toAreas = ({ features, georchestra }: Areas) => {
++  let [minX, minY, maxX, maxY] = [Infinity, Infinity, -Infinity, -Infinity];
++  for (const f of features) {
++    for (const [x, y] of polygons(f.geometry).flat(2)) {
++      [minX, minY, maxX, maxY] = [
++        Math.min(minX, x),
++        Math.min(minY, y),
++        Math.max(maxX, x),
++        Math.max(maxY, y),
++      ];
++    }
++  }
++  const k = Math.cos((((minY + maxY) / 2) * Math.PI) / 180);
++  const box = { x: minX * k, y: -maxY, w: (maxX - minX) * k, h: maxY - minY };
++  const areas: Area[] = features.map((f) => ({
++    code: String(f.properties[georchestra.key]),
++    name: String(
++      f.properties[georchestra.name] ?? f.properties[georchestra.key],
++    ),
++    group: String(f.properties[georchestra.group] ?? ""),
++    path: polygons(f.geometry)
++      .flat()
++      .map(
++        (ring) =>
++          "M" +
++          ring
++            .map((p) => `${(p[0] * k).toFixed(5)} ${(-p[1]).toFixed(5)}`)
++            .join("L") +
++          "Z",
++      )
++      .join(""),
++  }));
++  return { areas, box };
++};
++
++const codesOf = (group?: GroupRepresentation) =>
++  (group?.attributes?.[AREA_ATTRIBUTE] ?? [])
++    .flatMap((value: string) => value.split(","))
++    .map((code: string) => code.trim())
++    .filter(Boolean);
++
++export const GroupArea = () => {
++  const { adminClient } = useAdminClient();
++  const groups = useGroupResource();
++  const { realm } = useRealm();
++  const { addAlert, addError } = useAlerts();
++  const id = getLastId(useLocation().pathname)!;
++
++  const [group, setGroup] = useState<GroupRepresentation>();
++  const [areas, setAreas] = useState<Area[]>([]);
++  const [selected, setSelected] = useState<Set<string>>(new Set());
++  const [view, setView] = useState<Box>();
++  const [search, setSearch] = useState("");
++  const svg = useRef<SVGSVGElement>(null);
++  const drag = useRef<{ x: number; y: number; moved: boolean }>();
++
++  useFetch(
++    () =>
++      Promise.all([
++        groups.findOne({ id }),
++        fetch(`${adminClient.baseUrl}/realms/${realm}/georchestra/areas`).then(
++          (response) => response.json() as Promise<Areas>,
++        ),
++      ]),
++    ([group, collection]) => {
++      const { areas, box } = toAreas(collection);
++      setGroup(group);
++      setSelected(new Set(codesOf(group)));
++      setAreas(areas);
++      setView(box);
++    },
++    [id],
++  );
++
++  const byCode = useMemo(
++    () => new Map(areas.map((area) => [area.code, area])),
++    [areas],
++  );
++  const groupNames = useMemo(
++    () => [...new Set(areas.map((area) => area.group))].filter(Boolean).sort(),
++    [areas],
++  );
++  const found = useMemo(() => {
++    const term = search.trim().toLowerCase();
++    return term
++      ? areas
++          .filter(
++            (area) =>
++              area.name.toLowerCase().includes(term) ||
++              area.code.toLowerCase().startsWith(term),
++          )
++          .slice(0, 10)
++      : [];
++  }, [areas, search]);
++
++  const change = (codes: string[], select: boolean) => {
++    const next = new Set(selected);
++    codes.forEach((code) => (select ? next.add(code) : next.delete(code)));
++    setSelected(next);
++  };
++  const toggle = (code: string) => change([code], !selected.has(code));
++
++  const toSvg = (clientX: number, clientY: number) => {
++    const point = new DOMPoint(clientX, clientY).matrixTransform(
++      svg.current!.getScreenCTM()!.inverse(),
++    );
++    return { x: point.x, y: point.y };
++  };
++  const zoom = (event: WheelEvent) => {
++    const factor = event.deltaY > 0 ? 1.25 : 0.8;
++    const { x, y } = toSvg(event.clientX, event.clientY);
++    setView({
++      x: x - (x - view!.x) * factor,
++      y: y - (y - view!.y) * factor,
++      w: view!.w * factor,
++      h: view!.h * factor,
++    });
++  };
++  const pan = (event: PointerEvent) => {
++    if (!drag.current) return;
++    const from = toSvg(drag.current.x, drag.current.y);
++    const to = toSvg(event.clientX, event.clientY);
++    if (
++      Math.hypot(
++        event.clientX - drag.current.x,
++        event.clientY - drag.current.y,
++      ) > 3
++    ) {
++      drag.current = { x: event.clientX, y: event.clientY, moved: true };
++      setView({
++        ...view!,
++        x: view!.x - (to.x - from.x),
++        y: view!.y - (to.y - from.y),
++      });
++    }
++  };
++
++  const save = async () => {
++    try {
++      const current = await groups.findOne({ id });
++      const attributes = { ...(current?.attributes ?? {}) };
++      if (selected.size) {
++        attributes[AREA_ATTRIBUTE] = [...selected].sort();
++      } else {
++        delete attributes[AREA_ATTRIBUTE];
++      }
++      await groups.update({ id }, { ...current, attributes });
++      setGroup({ ...current, attributes });
++      addAlert("Zone de compétence enregistrée", AlertVariant.success);
++    } catch (error) {
++      addError("groupUpdateError", error);
++    }
++  };
++
++  if (!view) return null;
++
++  return (
++    <PageSection variant={PageSectionVariants.light}>
++      <Flex alignItems={{ default: "alignItemsFlexStart" }}>
++        <FlexItem flex={{ default: "flex_1" }}>
++          <svg
++            ref={svg}
++            className="georchestra-area-map"
++            viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`}
++            onWheel={zoom}
++            onPointerDown={(e) =>
++              (drag.current = { x: e.clientX, y: e.clientY, moved: false })
++            }
++            onPointerMove={pan}
++            onPointerUp={() => setTimeout(() => (drag.current = undefined))}
++            onPointerLeave={() => (drag.current = undefined)}
++          >
++            {areas.map((area) => (
++              <path
++                key={area.code}
++                d={area.path}
++                className={selected.has(area.code) ? "selected" : undefined}
++                onClick={() => !drag.current?.moved && toggle(area.code)}
++              >
++                <title>{`${area.name} (${area.code})`}</title>
++              </path>
++            ))}
++          </svg>
++        </FlexItem>
++        <FlexItem style={{ width: 380 }}>
++          <TextContent>
++            <Title headingLevel="h2" size="lg">
++              Zone de compétence
++            </Title>
++            <Text>
++              {selected.size} commune(s). Clic sur la carte pour ajouter ou
++              retirer une commune, molette pour zoomer, glisser pour se
++              déplacer.
++            </Text>
++          </TextContent>
++          <SearchInput
++            className="pf-v5-u-mt-md"
++            placeholder="Commune ou code"
++            value={search}
++            onChange={(_, value) => setSearch(value)}
++            onClear={() => setSearch("")}
++          />
++          {found.map((area) => (
++            <Button
++              key={area.code}
++              variant="link"
++              isInline
++              className="pf-v5-u-display-block pf-v5-u-mt-xs"
++              onClick={() => toggle(area.code)}
++            >
++              {selected.has(area.code) ? "Retirer" : "Ajouter"} {area.name} (
++              {area.code})
++            </Button>
++          ))}
++          <TextContent className="pf-v5-u-mt-md">
++            <Text component="small">Tout un département :</Text>
++          </TextContent>
++          <Flex spaceItems={{ default: "spaceItemsXs" }}>
++            {groupNames.map((name) => {
++              const codes = areas
++                .filter((a) => a.group === name)
++                .map((a) => a.code);
++              const count = codes.filter((code) => selected.has(code)).length;
++              return (
++                <Button
++                  key={name}
++                  size="sm"
++                  variant={count === codes.length ? "primary" : "secondary"}
++                  onClick={() => change(codes, count < codes.length)}
++                >
++                  {name} ({count}/{codes.length})
++                </Button>
++              );
++            })}
++          </Flex>
++          <LabelGroup className="pf-v5-u-mt-md" numLabels={30}>
++            {[...selected].sort().map((code) => (
++              <Label key={code} onClose={() => toggle(code)}>
++                {byCode.get(code)?.name ?? code}
++              </Label>
++            ))}
++          </LabelGroup>
++          <ActionGroup className="pf-v5-u-mt-lg">
++            <Button onClick={save} isDisabled={group?.access?.manage === false}>
++              Enregistrer
++            </Button>
++            <Button
++              variant="link"
++              onClick={() => setSelected(new Set(codesOf(group)))}
++            >
++              Annuler
++            </Button>
++            <Button
++              variant="link"
++              isDanger
++              onClick={() => setSelected(new Set())}
++            >
++              Tout retirer
++            </Button>
++          </ActionGroup>
++        </FlexItem>
++      </Flex>
++    </PageSection>
++  );
++};
+diff --git a/js/apps/admin-ui/src/groups/GroupsSection.tsx b/js/apps/admin-ui/src/groups/GroupsSection.tsx
+index 9ade22f..4061672 100644
+--- a/js/apps/admin-ui/src/groups/GroupsSection.tsx
++++ b/js/apps/admin-ui/src/groups/GroupsSection.tsx
+@@ -30,6 +30,7 @@ import { AdminEvents } from "../events/AdminEvents";
+ import helpUrls from "../help-urls";
+ import useIsFeatureEnabled, { Feature } from "../utils/useIsFeatureEnabled";
+ import useToggle from "../utils/useToggle";
++import { GroupArea } from "./GroupArea";
+ import { GroupAttributes } from "./GroupAttributes";
+ import { GroupRoleMapping } from "./GroupRoleMapping";
+ import { GroupTable } from "./GroupTable";
+@@ -86,6 +87,14 @@ export default function GroupsSection({ orgId }: { orgId?: string } = {}) {
+ 
+   const [activeEventsTab, setActiveEventsTab] = useState("adminEvents");
+ 
++  const [hasArea, setHasArea] = useState(false);
++  useFetch(
++    async () =>
++      id && id !== "search" ? groupResource.findOne({ id }) : undefined,
++    (group) => setHasArea(group?.attributes?.isOrganization?.[0] === "true"),
++    [id],
++  );
++
+   useFetch(
+     async () => {
+       const ids = getId(location.pathname);
+@@ -276,6 +285,15 @@ export default function GroupsSection({ orgId }: { orgId?: string } = {}) {
+                   >
+                     <GroupAttributes />
+                   </Tab>
++                  {hasArea && (
++                    <Tab
++                      data-testid="areaTab"
++                      eventKey={7}
++                      title={<TabTitleText>Zone de compétence</TabTitleText>}
++                    >
++                      <GroupArea />
++                    </Tab>
++                  )}
+                   {canViewRoles && (
+                     <Tab
+                       eventKey={3}

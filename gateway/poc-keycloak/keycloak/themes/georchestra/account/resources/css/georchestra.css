@@ -1,0 +1,103 @@
+/*
+ * geOrchestra account console, on top of keycloak.v3 (PatternFly 5, React).
+ * Only colors and a few shapes: the pages themselves are Keycloak's.
+ */
+:root {
+    --gs-primary: #85127e;
+    --gs-primary-dark: #5e0d59;
+    --gs-primary-light: #f6e8f5;
+    --gs-secondary: #1b1f3b;
+
+    --pf-v5-global--primary-color--100: var(--gs-primary);
+    --pf-v5-global--primary-color--200: var(--gs-primary-dark);
+    --pf-v5-global--link--Color: var(--gs-primary);
+    --pf-v5-global--link--Color--hover: var(--gs-primary-dark);
+    --pf-v5-global--active-color--100: var(--gs-primary);
+    --pf-v5-global--FontFamily--text: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+    --pf-v5-global--FontFamily--heading: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+
+:root.pf-v5-theme-dark {
+    --gs-primary: #d26bca;
+    --gs-primary-dark: #8f2687;
+    --gs-primary-light: #3a1a38;
+
+    /* buttons: a darker brand color (white text), links: a lighter one */
+    --pf-v5-global--primary-color--100: #a8329f;
+    --pf-v5-global--primary-color--200: #8f2687;
+    --pf-v5-global--primary-color--300: #a8329f; /* buttons in dark mode */
+    --pf-v5-global--link--Color: #e59bdf;
+    --pf-v5-global--link--Color--hover: #f2c6ee;
+    --pf-v5-global--active-color--100: #d26bca;
+}
+
+/*
+ * PatternFly's CSS is loaded by the app after this file: the selectors below are prefixed with
+ * "body" to win over it.
+ */
+
+/* masthead and side menu: geOrchestra dark blue, white logo, brand color line */
+body .pf-v5-c-masthead {
+    --pf-v5-c-masthead--BackgroundColor: var(--gs-secondary);
+    background-color: var(--gs-secondary);
+    border-bottom: 3px solid var(--gs-primary);
+}
+
+body .pf-v5-c-masthead .pf-v5-c-brand {
+    height: 2.2rem;
+    width: auto;
+}
+
+body .pf-v5-c-page__sidebar {
+    --pf-v5-c-page__sidebar--BackgroundColor: var(--gs-secondary);
+    background-color: var(--gs-secondary);
+}
+
+body .pf-v5-c-page__sidebar .pf-v5-c-nav {
+    --pf-v5-c-nav--m-dark__link--m-current--BackgroundColor: rgba(210, 107, 202, 0.18);
+    --pf-v5-c-nav__link--m-current--BackgroundColor: rgba(210, 107, 202, 0.18);
+    --pf-v5-c-nav__link--m-current--Color: #fff;
+    --pf-v5-c-nav__link--m-current--after--BorderColor: #d26bca;
+    --pf-v5-c-nav__link--hover--after--BorderColor: #d26bca;
+    --pf-v5-c-nav__link--hover--BackgroundColor: rgba(255, 255, 255, 0.06);
+}
+
+body .pf-v5-c-page__sidebar .pf-v5-c-nav__link.pf-m-current {
+    background-color: rgba(210, 107, 202, 0.18);
+    color: #fff;
+    font-weight: 600;
+}
+
+body .pf-v5-c-page__sidebar .pf-v5-c-nav__item {
+    --pf-v5-c-nav__item--before--BorderColor: rgba(255, 255, 255, 0.08);
+}
+
+/* page titles */
+.pf-v5-c-page__main-section.pf-m-light .pf-v5-c-title,
+.pf-v5-c-page__main-section .pf-v5-c-title.pf-m-2xl {
+    font-weight: 700;
+}
+
+/* buttons, inputs, cards */
+body .pf-v5-c-button.pf-m-primary,
+body .pf-v5-c-button.pf-m-secondary,
+body .pf-v5-c-form-control,
+body .pf-v5-c-page__main .pf-v5-c-menu-toggle {
+    border-radius: 8px;
+}
+
+body .pf-v5-c-button.pf-m-primary {
+    font-weight: 600;
+}
+
+body .pf-v5-c-card,
+body .pf-v5-c-data-list {
+    border-radius: 12px;
+}
+
+/* organization: chosen at registration, then admin only */
+#form-help-text-after-organization,
+[id$="organization-helper"] {
+    font-size: 0.85rem;
+    color: var(--pf-v5-global--Color--200);
+}
